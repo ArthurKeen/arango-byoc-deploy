@@ -156,8 +156,14 @@ def test_release_of_a_build(build: str, release: str | None) -> None:
 
 def test_a_legacy_rollback_that_serves_exits_unverified(tmp_path: Path) -> None:
     """NFR-22 (agentic-graph-analytics): serving is not proof of which build is live."""
+    # test_platform_and_verify is imported by bare module name, not as
+    # `tests.test_platform_and_verify`: pytest puts tests/ on sys.path (it has no
+    # __init__.py), but the repo root is only there under `python -m pytest`,
+    # which adds the cwd. CI runs the console script, where `tests` is not a
+    # module at all — which is how this passed locally and failed in CI.
+    from test_platform_and_verify import FakeSession, _response
+
     from arango_byoc_deploy import cli
-    from tests.test_platform_and_verify import FakeSession, _response
 
     (tmp_path / "arango-byoc.toml").write_text(
         'app-name = "a"\ninstance = "inst"\ndatabase = "AIM"\nhas-ui = false\n'
@@ -187,7 +193,9 @@ def test_a_legacy_rollback_that_serves_exits_unverified(tmp_path: Path) -> None:
 
 
 def _verify_args(**overrides):
-    argv = ["verify"] + [a for k, v in overrides.items() for a in (f"--{k.replace('_', '-')}", v) if v is not True]
+    argv = ["verify"] + [
+        a for k, v in overrides.items() for a in (f"--{k.replace('_', '-')}", v) if v is not True
+    ]
     if overrides.get("any_version") is True:
         argv = ["verify", "--any-version"]
     return build_parser().parse_args(argv)

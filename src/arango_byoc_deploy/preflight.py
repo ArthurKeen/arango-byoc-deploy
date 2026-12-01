@@ -49,9 +49,7 @@ def baked_secret_keys(env_text: str) -> list[str]:
     return sorted(set(SECRET_KEY_PATTERN.findall(env_text)))
 
 
-def bundle_warnings(
-    tarball: Path, config: AppConfig, expect_version: str | None = None
-) -> list[str]:
+def bundle_warnings(tarball: Path, config: AppConfig, expect_version: str | None = None) -> list[str]:
     """Warnings for a bundle that passes: allowed baked secrets, warn-only
     env-rules, and a release whose version could not be read back out of the
     archive (``check`` fails on a version that disagrees; this covers the case

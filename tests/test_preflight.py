@@ -313,9 +313,7 @@ def test_a_warn_rule_passes_the_bundle_but_is_reported(tmp_path: Path) -> None:
 # the archive for a version — and production was swapped back to 3.0.0 code.
 # Only the post-swap version probe caught it, after the old service was gone.
 
-_VERSION_SOURCE = VersionSource(
-    file="pkg/__init__.py", regex=r"""^__version__\s*=\s*["']([^"']+)["']"""
-)
+_VERSION_SOURCE = VersionSource(file="pkg/__init__.py", regex=r"""^__version__\s*=\s*["']([^"']+)["']""")
 
 
 def _versioned(tmp_path: Path, version: str) -> Path:
