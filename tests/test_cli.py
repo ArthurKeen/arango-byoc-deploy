@@ -145,13 +145,65 @@ def test_preflight_needs_no_cluster_credentials(tmp_path: Path, capsys: pytest.C
 
 
 @pytest.mark.parametrize(
-    ("build", "release"), [("3.0.0-4", "3.0.0"), ("1.2.0-rc1-2", "1.2.0-rc1"), ("0.5.2", None)]
+    ("build", "release"),
+    [
+        ("3.0.0-4", "3.0.0"),
+        ("1.2.0-rc1-2", "1.2.0-rc1"),
+        ("0.5.2", None),
+        # A suffix that is not a build number is not a build number. Without
+        # these, `tail.isdigit()` could be dropped and only the happy path would
+        # notice — "1.0.0-rc" would resolve to the release "1.0.0" and a
+        # rollback would then demand a version the build never reports.
+        ("1.0.0-rc", None),
+        ("3.0.0-", None),
+    ],
 )
 def test_release_of_a_build(build: str, release: str | None) -> None:
     """A rollback verifies the target's release; a plain-version build cannot be checked."""
     from arango_byoc_deploy.cli import release_of
 
     assert release_of(build) == release
+
+
+def test_rollback_to_a_modern_build_expects_its_release(tmp_path: Path, monkeypatch) -> None:
+    """The regression: expect_version was None for every target, so a rollback
+    to a modern build was never checked against the version it claims to be.
+
+    The legacy half is covered by test_a_legacy_rollback_that_serves_exits_unverified;
+    this is the other half, and it is the one that silently passed.
+    """
+    from arango_byoc_deploy import cli
+
+    (tmp_path / "arango-byoc.toml").write_text(
+        'app-name = "a"\ninstance = "inst"\ndatabase = "db1"\nhas-ui = false\n'
+        'version-probe = { path = "/healthz", json-key = "version" }\n'
+    )
+    (tmp_path / ".env").write_text("ARANGO_URL=https://cluster.example\nARANGO_USER=u\nARANGO_PASSWORD=p\n")
+
+    monkeypatch.setattr(
+        cli._Context, "platform", property(lambda self: _PackageListing(["0.5.2", "3.0.0-1"]))
+    )
+    seen: dict[str, object] = {}
+
+    def fake_swap(ctx, args, version, expect_version=None, *, unverifiable=False):
+        seen.update(version=version, expect_version=expect_version, unverifiable=unverifiable)
+        return 0
+
+    monkeypatch.setattr(cli, "_swap", fake_swap)
+
+    args = cli.build_parser().parse_args(["--repo", str(tmp_path), "rollback", "--to", "3.0.0-1"])
+    assert cli.cmd_rollback(args) == 0
+    assert seen == {"version": "3.0.0-1", "expect_version": "3.0.0", "unverifiable": False}
+
+
+class _PackageListing:
+    """Just enough platform for cmd_rollback's availability check."""
+
+    def __init__(self, versions: list[str]) -> None:
+        self._versions = versions
+
+    def list_packages(self, _app_name: str) -> list[dict[str, str]]:
+        return [{"name": "a", "version": v} for v in self._versions]
 
 
 def test_a_legacy_rollback_that_serves_exits_unverified(tmp_path: Path) -> None:
